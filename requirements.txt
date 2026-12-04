@@ -1,0 +1,8 @@
+google-genai
+pydantic
+pillow
+reportlab
+matplotlib
+gTTS
+pyttsx3
+python-dotenv
