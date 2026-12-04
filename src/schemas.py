@@ -1,4 +1,4 @@
-"""Pydantic data models for DuCO-Agent multi-modal intake and COB workflows."""
+"""Pydantic data models for DuCO-Agent multi-modal intake, policy verification, and COB workflows."""
 
 from __future__ import annotations
 
@@ -76,3 +76,110 @@ class IntakeExtractionResult(BaseModel):
         default_factory=list,
         description="Notes on OCR quality, missing codes inferred, or ambiguities resolved.",
     )
+
+
+class PolicyBenefitSummary(BaseModel):
+    """Verified insurance policy details for a given patient and plan."""
+
+    plan_id: Literal["PLAN_A", "PLAN_B"]
+    insurer_name: str
+    policy_number: str
+    patient_name: str
+    member_role: Literal["Primary Policyholder", "Dependent"]
+    sum_insured_inr: float
+    annual_deductible_inr: float
+    coinsurance_rate: float
+    active_status: str
+
+
+class CPTPreAuthRule(BaseModel):
+    """Pre-authorization and benefit limit rule for a single CPT code under a plan."""
+
+    cpt_code: str
+    plan_id: Literal["PLAN_A", "PLAN_B"]
+    category: str
+    prior_auth_required: bool
+    network_eligible: bool
+    session_limit: int | None = None
+    annual_sublimit_inr: float | None = None
+    required_documents: list[str] = Field(default_factory=list)
+    notes: str
+
+
+class ClaimPolicyVerification(BaseModel):
+    """Complete COB order, network check, and CPT rule verification for one claim."""
+
+    patient_name: str
+    primary_plan: PolicyBenefitSummary
+    secondary_plan: PolicyBenefitSummary
+    cob_rule_applied: str
+    facility_name: str
+    primary_network_eligible: bool
+    secondary_network_eligible: bool
+    cpt_rules: list[CPTPreAuthRule] = Field(default_factory=list)
+
+
+class ClaimCOBResult(BaseModel):
+    """Deterministic Coordination of Benefits payout breakdown for a single claim."""
+
+    patient_name: str
+    claim_type: Literal["surgery", "outpatient_pt"]
+    billed_amount_inr: float
+    primary_plan_id: Literal["PLAN_A", "PLAN_B"]
+    primary_insurer_name: str
+    primary_allowable_inr: float
+    primary_deductible_applied_inr: float
+    primary_coinsurance_inr: float
+    primary_paid_inr: float
+    rollover_balance_inr: float
+    secondary_plan_id: Literal["PLAN_A", "PLAN_B"]
+    secondary_insurer_name: str
+    secondary_allowable_inr: float
+    secondary_deductible_applied_inr: float
+    secondary_coinsurance_inr: float
+    secondary_paid_inr: float
+    patient_oop_inr: float
+    single_policy_oop_inr: float
+    cob_savings_inr: float
+    invariant_balanced: bool
+
+
+class HouseholdCOBReport(BaseModel):
+    """Aggregated deterministic COB report across all household claims."""
+
+    claim_results: list[ClaimCOBResult]
+    total_billed_inr: float
+    total_insurer1_plan_a_paid_inr: float
+    total_insurer2_plan_b_paid_inr: float
+    total_patient_oop_inr: float
+    total_single_policy_oop_inr: float
+    total_cob_savings_inr: float
+    household_invariant_balanced: bool
+
+
+class AuditCheckResult(BaseModel):
+    """Result of the Reflection & Audit stage."""
+
+    passed: bool
+    checks_run: list[str] = Field(default_factory=list)
+    failures: list[str] = Field(default_factory=list)
+    correction_notes: list[str] = Field(default_factory=list)
+
+
+class StateTransitionLog(BaseModel):
+    """Trace entry for each agentic state transition."""
+
+    from_state: str
+    to_state: str
+    reason: str
+
+
+class DuCOAgentResult(BaseModel):
+    """Complete end-to-end output of the DuCO-Agent state machine."""
+
+    intake: IntakeExtractionResult
+    policy_verifications: list[ClaimPolicyVerification]
+    cob_report: HouseholdCOBReport
+    audit: AuditCheckResult
+    transitions: list[StateTransitionLog] = Field(default_factory=list)
+    final_summary: str
